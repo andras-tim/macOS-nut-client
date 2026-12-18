@@ -1,0 +1,22 @@
+name: check
+
+# The compile and static analysis of a branch push: one architecture, unsigned, no package (build.yml makes those).
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Analyze
+        run: >
+          xcodebuild -project NUTClient.xcodeproj -target NUTClient -configuration Debug
+          ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO
+          SWIFT_TREAT_WARNINGS_AS_ERRORS=YES GCC_TREAT_WARNINGS_AS_ERRORS=YES
+          SYMROOT="$PWD/build" analyze

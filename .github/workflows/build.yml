@@ -1,10 +1,9 @@
 name: build
 
+# The packages, for a release tag or a manual run; a branch push runs check.yml.
 on:
   push:
-    branches: ['**']
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 
 permissions:
