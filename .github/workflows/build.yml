@@ -43,18 +43,23 @@ jobs:
           codesign --verify --verbose build/Release/NUTClient.app
           codesign -d --entitlements - build/Release/NUTClient.app
 
+      # the zip for a manual install anywhere, the package for /Applications/Utilities with the LaunchAgent
       - name: Package
-        run: ditto -c -k --keepParent build/Release/NUTClient.app NUTClient.zip
+        run: |
+          ditto -c -k --keepParent build/Release/NUTClient.app NUTClient.zip
+          ./packaging/build-pkg.sh build/Release/NUTClient.app NUTClient.pkg
 
       - uses: actions/upload-artifact@v4
         with:
           name: NUTClient
-          path: NUTClient.zip
+          path: |
+            NUTClient.zip
+            NUTClient.pkg
 
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" NUTClient.zip --title "$GITHUB_REF_NAME" --prerelease
+          gh release create "$GITHUB_REF_NAME" NUTClient.zip NUTClient.pkg --title "$GITHUB_REF_NAME" --prerelease
           --notes "Universal (arm64 + x86_64), ad-hoc signed build of $GITHUB_SHA."

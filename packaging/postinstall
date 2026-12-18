@@ -1,0 +1,10 @@
+#!/bin/sh
+# (Re)start the app in the console user's session, so an update runs the new binary at once; other logged-in users
+# get it at their next login.
+label=org.networkupstools.nutclient-app
+user=$(stat -f %Su /dev/console)
+[ -n "$user" ] && [ "$user" != root ] || exit 0
+uid=$(id -u "$user")
+launchctl bootout "gui/$uid/$label" 2>/dev/null || true
+launchctl bootstrap "gui/$uid" "/Library/LaunchAgents/$label.plist" || true
+exit 0

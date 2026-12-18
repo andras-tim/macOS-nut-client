@@ -22,6 +22,9 @@ This project is a pure Swift/AppKit/SwiftUI port of the original Electron-based 
 
 ### Installation & macOS Gatekeeper
 
+`NUTClient.pkg` installs the app under `/Applications/Utilities` with a LaunchAgent that starts it at every login
+(`sudo installer -pkg NUTClient.pkg -target /`); `NUTClient.zip` holds the bare app for a manual install.
+
 Because this is a free, open-source app without a paid Apple Developer signature, macOS will block it the first time you try to open it.
 
 1. Attempt to open the app normally by double-clicking it. Click "OK" on the warning that pops up.
