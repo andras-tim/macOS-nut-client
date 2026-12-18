@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     steps:
       # the whole history with the tags, for git describe
       - uses: actions/checkout@v4
