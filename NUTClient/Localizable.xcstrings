@@ -531,6 +531,16 @@
         }
       }
     },
+    "NUT Client cannot warn you about a power failure. Open the notification settings?": {
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A NUT kliens nem tud figyelmeztetni \u00e1ramsz\u00fcnetkor. Megnyitod az \u00e9rtes\u00edt\u00e9si be\u00e1ll\u00edt\u00e1sokat?"
+          }
+        }
+      }
+    },
     "NUT Status": {
       "localizations": {
         "hu": {
@@ -627,6 +637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nincs kapcsolat (%1$@): %2$@"
+          }
+        }
+      }
+    },
+    "Notifications are off": {
+      "localizations": {
+        "hu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Az \u00e9rtes\u00edt\u00e9sek ki vannak kapcsolva"
           }
         }
       }

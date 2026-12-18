@@ -57,6 +57,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = trayMenuController.menu
         
         sharedClient.connect()
+        // by then macOS has answered the first-start notification request
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            self?.offerNotificationSettings()
+        }
         // DispatchQueue.main, not RunLoop.main: the RunLoop scheduler runs only in the default mode, so while the menu
         // is open (event tracking mode) the icon and the power notifications would wait until it closes.
         // The menu bar text switches live from Preferences.
@@ -114,6 +118,34 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     
+    /// macOS asks for notifications only once; after a denial only Settings can allow them again. Offered once per
+    /// version: a user who keeps them off is not asked again until the next version.
+    private func offerNotificationSettings() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .denied else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.showNotificationOffer()
+            }
+        }
+    }
+    
+    private func showNotificationOffer() {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let key = "notificationOfferVersion"
+        guard UserDefaults.standard.string(forKey: key) != version else { return }
+        UserDefaults.standard.set(version, forKey: key)
+        
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Notifications are off")
+        alert.informativeText = String(localized: "NUT Client cannot warn you about a power failure. Open the notification settings?")
+        alert.addButton(withTitle: String(localized: "Open Settings"))
+        alert.addButton(withTitle: String(localized: "Later"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            NotificationSettings.open()
+        }
+    }
+    
     private func updateMenuIcon() {
         guard let button = statusItem.button else { return }
         let powerState = upsState.powerState
@@ -159,6 +191,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         image.isTemplate = true
         return image
+    }
+}
+
+enum NotificationSettings {
+    static func open() {
+        var url = "x-apple.systempreferences:com.apple.preference.notifications"
+        if #available(macOS 13.0, *) {
+            // System Settings opens the app's own page by its bundle id
+            url = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")"
+        }
+        if let u = URL(string: url) {
+            NSWorkspace.shared.open(u)
+        }
     }
 }
 
