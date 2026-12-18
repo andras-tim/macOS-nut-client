@@ -18,8 +18,12 @@ This project is a pure Swift/AppKit/SwiftUI port of the original Electron-based 
   * Launch at Login support (on macOS 13+).
   * Toggle to hide/show the Dock icon natively.
 * **Backward Compatible:** Supports macOS 12 (Monterey) and newer.
+* **Languages:** English and Hungarian, following the macOS language setting (`NUTClient/Localizable.xcstrings`).
 
 ### Installation & macOS Gatekeeper
+
+`NUTClient.pkg` installs the app under `/Applications/Utilities` with a LaunchAgent that starts it at every login
+(`sudo installer -pkg NUTClient.pkg -target /`); `NUTClient.zip` holds the bare app for a manual install.
 
 Because this is a free, open-source app without a paid Apple Developer signature, macOS will block it the first time you try to open it.
 

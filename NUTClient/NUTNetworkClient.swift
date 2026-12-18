@@ -36,10 +36,12 @@ class NUTClient {
     
     // MARK: - Dynamic Configuration
     
-    func applySettingsAndConnect(host: String, port: String, username: String, password: String) {
+    func applySettingsAndConnect(host: String, port: String, upsName: String, username: String, password: String) {
         self.state.hostString = host
         self.host = NWEndpoint.Host(host)
         self.port = NWEndpoint.Port(rawValue: UInt16(port) ?? 3493) ?? 3493
+        let trimmedName = upsName.trimmingCharacters(in: .whitespaces)
+        self.upsName = trimmedName.isEmpty ? "ups" : trimmedName
         
         // Only assign credentials if they aren't empty
         self.username = username.trimmingCharacters(in: .whitespaces).isEmpty ? nil : username
@@ -83,10 +85,22 @@ class NUTClient {
             DispatchQueue.main.async {
                 switch networkState {
                 case .ready:
+                    self?.state.localNetworkDenied = false
+                    self?.state.connectionError = nil
                     self?.state.isConnected = true
                     self?.startReceiving()
                     self?.performHandshake()
+                case .waiting(let error):
+                    // The connection keeps waiting and goes ready by itself once access is granted.
+                    self?.state.connectionError = error.localizedDescription
+                    if self?.connection?.currentPath?.unsatisfiedReason == .localNetworkDenied {
+                        self?.state.localNetworkDenied = true
+                    } else {
+                        // e.g. "Connection refused" while upsd restarts: NWConnection does not retry it by itself.
+                        self?.handleDisconnect()
+                    }
                 case .failed(let error):
+                    self?.state.connectionError = error.localizedDescription
                     print("Connection failed: \(error)")
                     self?.handleDisconnect()
                 case .cancelled:
@@ -153,12 +167,18 @@ class NUTClient {
     }
     
     private func startPolling() {
+        send(command: "GET UPSDESC \(upsName)\n")
         fetchStats()
         DispatchQueue.main.async {
             self.pollTimer?.invalidate()
-            self.pollTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+            // .common modes: keep polling while the menu is open; upsd drops a client silent for 60 s.
+            // "pollInterval" in seconds, a string like nutPort; Preferences has no field for it.
+            let interval = Double(UserDefaults.standard.string(forKey: "pollInterval") ?? "").flatMap { $0 >= 1 ? $0 : nil } ?? 2.0
+            let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
                 self?.fetchStats()
             }
+            RunLoop.main.add(timer, forMode: .common)
+            self.pollTimer = timer
         }
     }
     
@@ -184,6 +204,19 @@ class NUTClient {
         var parsedDict: [String: String] = [:]
         
         for line in lines {
+            // e.g. "ERR UNKNOWN-UPS" for a wrong UPS name: the socket is fine, the answer is not
+            if line.hasPrefix("ERR ") {
+                let reason = String(localized: "server replied \(line)")
+                DispatchQueue.main.async { self.state.connectionError = reason }
+            }
+            // UPSDESC <ups> "<description>"
+            if line.hasPrefix("UPSDESC ") {
+                let parts = line.split(separator: "\"", maxSplits: 2, omittingEmptySubsequences: false)
+                if parts.count >= 2 {
+                    let description = String(parts[1])
+                    DispatchQueue.main.async { self.state.upsDescription = description }
+                }
+            }
             if line.hasPrefix("VAR ") {
                 let parts = line.split(separator: "\"", maxSplits: 2, omittingEmptySubsequences: false)
                 if parts.count >= 2 {
@@ -199,6 +232,7 @@ class NUTClient {
         
         if !parsedDict.isEmpty {
             DispatchQueue.main.async {
+                self.state.connectionError = nil
                 self.state.variables.merge(parsedDict) { (_, new) in new }
             }
         }

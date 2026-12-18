@@ -6,79 +6,29 @@
 //
 import SwiftUI
 import Combine
-import ServiceManagement // Required for Launch at Login
 
 class AppPreferences: ObservableObject {
     @Published var selectedVars: [String] { didSet { UserDefaults.standard.set(selectedVars, forKey: "SelectedUPSVars") } }
     
     @Published var host: String { didSet { UserDefaults.standard.set(host, forKey: "nutHost") } }
     @Published var port: String { didSet { UserDefaults.standard.set(port, forKey: "nutPort") } }
+    @Published var upsName: String { didSet { UserDefaults.standard.set(upsName, forKey: "nutUPSName") } }
     @Published var username: String { didSet { UserDefaults.standard.set(username, forKey: "nutUser") } }
     @Published var password: String { didSet { UserDefaults.standard.set(password, forKey: "nutPass") } }
     
-    // --- New Preferences ---
-    @Published var hideDockIcon: Bool {
-        didSet {
-            UserDefaults.standard.set(hideDockIcon, forKey: "hideDockIcon")
-            updateDockIconState()
-        }
-    }
-    
-    @Published var launchAtLogin: Bool {
-        didSet {
-            updateLaunchAtLoginState()
-        }
-    }
+    @Published var notifyPowerEvents: Bool { didSet { UserDefaults.standard.set(notifyPowerEvents, forKey: "notifyPowerEvents") } }
+    @Published var menuBarStatus: String { didSet { UserDefaults.standard.set(menuBarStatus, forKey: "menuBarStatus") } }
     
     init() {
         self.selectedVars = UserDefaults.standard.stringArray(forKey: "SelectedUPSVars") ?? ["ups.status", "battery.charge", "ups.load"]
         self.host = UserDefaults.standard.string(forKey: "nutHost") ?? "127.0.0.1"
         self.port = UserDefaults.standard.string(forKey: "nutPort") ?? "3493"
+        self.upsName = UserDefaults.standard.string(forKey: "nutUPSName") ?? "ups"
         self.username = UserDefaults.standard.string(forKey: "nutUser") ?? ""
         self.password = UserDefaults.standard.string(forKey: "nutPass") ?? ""
         
-        // Default to hiding the dock icon for a menu bar app
-        self.hideDockIcon = UserDefaults.standard.object(forKey: "hideDockIcon") as? Bool ?? true
-        
-        // Read actual system status for Launch at Login
-        if #available(macOS 13.0, *) {
-            self.launchAtLogin = SMAppService.mainApp.status == .enabled
-        } else {
-            self.launchAtLogin = false
-        }
-        
-        // Apply the dock state immediately on boot
-        DispatchQueue.main.async { [weak self] in
-            self?.updateDockIconState()
-        }
-    }
-    
-    // MARK: - Behavior Updaters
-    
-    private func updateDockIconState() {
-        if hideDockIcon {
-            // .accessory hides it from Dock and Cmd+Tab
-            NSApp.setActivationPolicy(.accessory)
-        } else {
-            // .regular shows it in the Dock
-            NSApp.setActivationPolicy(.regular)
-        }
-    }
-    
-    private func updateLaunchAtLoginState() {
-        if #available(macOS 13.0, *) {
-            do {
-                if launchAtLogin {
-                    if SMAppService.mainApp.status == .notRegistered {
-                        try SMAppService.mainApp.register()
-                    }
-                } else {
-                    try SMAppService.mainApp.unregister()
-                }
-            } catch {
-                print("Failed to update Launch at Login: \(error)")
-            }
-        }
+        self.notifyPowerEvents = UserDefaults.standard.object(forKey: "notifyPowerEvents") as? Bool ?? true
+        self.menuBarStatus = UPSStateMachine.StatusDisplay.current.rawValue
     }
 }
 
@@ -89,30 +39,31 @@ struct PreferencesView: View {
     
     @State private var expandedGroups: [UPSCategory: Bool] = [:]
     
+    /// CFBundleShortVersionString: the release tag, set by the CI build (MARKETING_VERSION).
+    private let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    /// The release of this version; a build between tags (git describe: "0.8-tia.8-1-gd3b40a3") has none, it gets the list.
+    private var releaseURL: URL {
+        let releases = "https://github.com/andras-tim/macOS-nut-client/releases"
+        let untagged = appVersion == "?" || appVersion.range(of: #"-\d+-g[0-9a-f]+$"#, options: .regularExpression) != nil
+        return URL(string: untagged ? releases : "\(releases)/tag/v\(appVersion)") ?? URL(string: releases)!
+    }
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             
             // --- App Behavior Settings ---
             GroupBox("App Behavior") {
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle("Hide App from Dock", isOn: $prefs.hideDockIcon)
+                    Toggle("Notify on power failure, restore and shutdown", isOn: $prefs.notifyPowerEvents)
                         .toggleStyle(.switch)
                     
-                    HStack {
-                        Toggle("Launch at Login", isOn: $prefs.launchAtLogin)
-                            .toggleStyle(.switch)
-                            .disabled({
-                                if #available(macOS 13.0, *) { return false }
-                                return true
-                            }())
-                        
-                        // Warn macOS 12 users gracefully
-                        if #unavailable(macOS 13.0) {
-                            Text("(Requires macOS 13+)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                    Picker("Show Status in Menu Bar", selection: $prefs.menuBarStatus) {
+                        ForEach(UPSStateMachine.StatusDisplay.allCases, id: \.rawValue) { option in
+                            Text(option.title).tag(option.rawValue)
                         }
                     }
+                    .pickerStyle(.menu)
+                    .fixedSize()
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,6 +79,9 @@ struct PreferencesView: View {
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 80)
                     }
+                    
+                    TextField("UPS Name (as in the server's ups.conf)", text: $prefs.upsName)
+                        .textFieldStyle(.roundedBorder)
                     
                     HStack {
                         TextField("Username (Optional)", text: $prefs.username)
@@ -157,6 +111,7 @@ struct PreferencesView: View {
                                 client.applySettingsAndConnect(
                                     host: prefs.host,
                                     port: prefs.port,
+                                    upsName: prefs.upsName,
                                     username: prefs.username,
                                     password: prefs.password
                                 )
@@ -197,6 +152,24 @@ struct PreferencesView: View {
                     .listStyle(.sidebar)
                     .background(Color(NSColor.controlBackgroundColor))
                     .cornerRadius(8)
+                }
+            }
+            
+            // --- About ---
+            VStack(spacing: 8) {
+                Divider()
+                HStack(spacing: 6) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 16, height: 16)
+                    Text(verbatim: "NUT Client")
+                        .font(.caption.weight(.medium))
+                    Link(destination: releaseURL) {
+                        Text(verbatim: appVersion)
+                            .font(.caption.monospacedDigit())
+                    }
+                    .help(releaseURL.absoluteString)
+                    Spacer()
                 }
             }
         }
@@ -251,7 +224,7 @@ struct PreferencesView: View {
             }
         } label: {
             Toggle(isOn: groupBinding) {
-                Text(category.rawValue)
+                Text(category.title)
                     .font(.system(size: 14, weight: .semibold))
             }
             .toggleStyle(MixedStateToggleStyle(isMixed: someSelected))

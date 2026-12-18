@@ -1,0 +1,64 @@
+name: build
+
+# The packages, for a release tag or a manual run; a branch push runs check.yml.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      # the whole history with the tags, for git describe
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The version shown in Preferences: the tag on a release build (0.8-tia.8), else tag + commits + hash.
+      - name: Set the version
+        run: echo "APP_VERSION=$(git describe --tags --always | sed 's/^v//')" >> "$GITHUB_ENV"
+
+      - name: Show the Xcode version
+        run: xcodebuild -version
+
+      # Universal binary, ad-hoc signed: no Apple developer account needed; the entitlements (sandbox, outgoing
+      # network) come from the project settings through Xcode's base-entitlement injection, which also adds
+      # get-task-allow (CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO would drop the sandbox too).
+      - name: Build
+        run: >
+          xcodebuild -project NUTClient.xcodeproj -target NUTClient -configuration Release
+          ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO
+          CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+          MARKETING_VERSION="$APP_VERSION"
+          SYMROOT="$PWD/build" build
+
+      - name: Check architectures and signature
+        run: |
+          lipo -archs build/Release/NUTClient.app/Contents/MacOS/NUTClient
+          codesign --verify --verbose build/Release/NUTClient.app
+          codesign -d --entitlements - build/Release/NUTClient.app
+
+      # the zip for a manual install anywhere, the package for /Applications/Utilities with the LaunchAgent
+      - name: Package
+        run: |
+          ditto -c -k --keepParent build/Release/NUTClient.app NUTClient.zip
+          ./packaging/build-pkg.sh build/Release/NUTClient.app NUTClient.pkg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NUTClient
+          path: |
+            NUTClient.zip
+            NUTClient.pkg
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" NUTClient.zip NUTClient.pkg --title "$GITHUB_REF_NAME" --prerelease
+          --notes "Universal (arm64 + x86_64), ad-hoc signed build of $GITHUB_SHA."

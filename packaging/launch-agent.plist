@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>org.networkupstools.nutclient-app</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/Utilities/NUTClient.app/Contents/MacOS/NUTClient</string>
+    </array>
+    <!-- names the app as the responsible code (TN3179): macOS can then show its Local Network prompt for it -->
+    <key>AssociatedBundleIdentifiers</key>
+    <array>
+        <string>com.bf.NUTClient</string>
+    </array>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <!-- restart after a crash; a Quit from the menu stays quit until the next login -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+</dict>
+</plist>
